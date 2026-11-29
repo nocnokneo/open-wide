@@ -1,7 +1,7 @@
 Printable parts (as laid on the bed):
-  base                  211.0 x  38.0 x  24.8 mm    96.9 cm3 solid
-  lever                 240.8 x  56.4 x  14.0 mm    66.5 cm3 solid
-  upper_mouthpiece       73.0 x  57.9 x  14.4 mm    11.2 cm3 solid
+  base                  217.9 x  39.7 x  24.8 mm   135.2 cm3 solid
+  lever                 245.5 x  54.3 x  14.0 mm    93.6 cm3 solid
+  upper_mouthpiece       68.0 x  57.9 x  14.6 mm    10.3 cm3 solid
   lower_tray             57.9 x  32.6 x   5.3 mm     4.0 cm3 solid
   limit_screw            27.0 x  26.1 x  59.0 mm     8.5 cm3 solid
   limit_nut              20.0 x  20.0 x  10.0 mm     2.9 cm3 solid
@@ -9,29 +9,36 @@ Printable parts (as laid on the bed):
   tooth_pads            112.8 x  30.6 x   1.6 mm     2.6 cm3 solid
 
 Hand force = 1.32 x force on the teeth (hand 85 mm from the pivot)
-  handle gap at the grip, opening 12.5 mm: 26.2 mm (grip span 64.2 mm)
-  handle gap at the grip, opening 20.0 mm: 21.7 mm (grip span 59.7 mm)
-  handle gap at the grip, opening 30.0 mm: 15.4 mm (grip span 53.4 mm)
-  handle gap at the grip, opening 40.0 mm:  8.9 mm (grip span 46.9 mm)
-  handle gap at the grip, opening 46.0 mm:  5.0 mm (grip span 43.0 mm)
+  handle gap at the grip, opening 20.0 mm: 21.7 mm (grip span 63.7 mm)
+  handle gap at the grip, opening 30.0 mm: 15.5 mm (grip span 57.5 mm)
+  handle gap at the grip, opening 40.0 mm:  9.0 mm (grip span 51.0 mm)
+  handle gap at the grip, opening 46.0 mm:  5.0 mm (grip span 47.0 mm)
 
-Main pivot at x = 82.4, z = -59.8 mm from the upper incisal edge
-Scale reads 12.5 mm fully closed, 46 mm at the hard stop
+Main pivot at x = 80.3, z = -66.4 mm from the upper incisal edge
+Scale reads 20.0 mm fully closed, 46 mm at the hard stop
 
 opening  lever turn  tray tilt  path error  interference
-  12.5      0.0 deg    9.5 deg    1.87 mm   0.000 mm3
-  14.0      0.6 deg   10.6 deg    1.45 mm   0.000 mm3
-  18.0      2.1 deg   13.7 deg    0.52 mm   0.000 mm3
-  22.0      3.7 deg   16.8 deg    0.18 mm   0.000 mm3
-  26.0      5.3 deg   19.9 deg    0.62 mm   0.000 mm3
-  30.0      7.0 deg   23.1 deg    0.80 mm   0.000 mm3
-  34.0      8.7 deg   26.4 deg    0.69 mm   0.000 mm3
-  38.0     10.5 deg   29.8 deg    0.28 mm   0.000 mm3
-  42.0     12.2 deg   33.2 deg    0.45 mm   0.000 mm3
-  46.0     14.0 deg   36.8 deg    1.54 mm   0.000 mm3
+  20.0      0.0 deg   15.3 deg    0.99 mm   0.000 mm3
+  24.0      1.6 deg   18.4 deg    0.23 mm   0.000 mm3
+  28.0      3.2 deg   21.5 deg    0.29 mm   0.000 mm3
+  32.0      4.9 deg   24.8 deg    0.53 mm   0.003 mm3
+  36.0      6.6 deg   28.1 deg    0.48 mm   0.002 mm3
+  40.0      8.4 deg   31.5 deg    0.13 mm   0.000 mm3
+  44.0     10.2 deg   35.0 deg    0.57 mm   0.000 mm3
+  46.0     11.1 deg   36.8 deg    1.05 mm   0.000 mm3
 
-Lower tray hinge: working tilt up to 51 deg relative to the lever tip; comes off only at 160-170 deg
+Lower tray hinge: working tilt up to 48 deg relative to the lever tip; comes off only at 160-170 deg
 
 Limit screw: right-handed thread; nut radial clearance 0.15 mm
 
 Pad lips: each rim reaches 0.3 mm over the edge of a 1.6 mm pad and presses 0.2 mm into it; the teeth enter through 11.0 mm
+
+Opening lost at the 46 mm stop with 50 N between the teeth, printed as the guide says:
+  lever                         0.95 mm
+  upper mouthpiece              0.18 mm
+  base, turning the socket      0.48 mm
+  pivot pin bending             0.13 mm
+  total flex                    1.74 mm
+Plus play in the joints, at most:
+  pivot pin in its holes        0.51 mm
+  tang in its socket            0.19 mm

@@ -34,11 +34,11 @@ Squeeze the handles and the two mouthpieces push your teeth apart, gently and un
 
 • Moves the way a jaw moves: the lower mouthpiece swings down and back along the jaw's own arc.
 • Sits flat on your teeth: the lower tray pivots freely and levels itself.
-• You set the limit: a thumbscrew stops the handles at the opening you choose, from 14 to 46 mm.
+• You set the limit: a thumbscrew stops the handles at the opening you choose, from 20 to 46 mm.
 • Everything is printed: eight parts, no screws, no springs, no supports.
 
 PRINTING
-PETG, 0.2 mm layers, 5 walls, 25 % infill or more. All parts are already oriented. Print two pivot pins. tooth_pads.stl is optional: templates for cutting soft tooth pads from silicone sheet, or the pads themselves if printed in TPU (see the guide).
+PETG, 0.2 mm layers, 6 walls, 40 % gyroid infill. All parts are already oriented. Print two pivot pins. tooth_pads.stl is optional: templates for cutting soft tooth pads from silicone sheet, or the pads themselves if printed in TPU (see the guide).
 
 FULL GUIDE (assembly, setting the limit, use, troubleshooting):
 https://nocnokneo.github.io/open-wide/
