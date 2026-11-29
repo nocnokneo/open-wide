@@ -48,11 +48,11 @@ class Design:
     # --- opening range -------------------------------------------------------
     # Fully closed, the device is this open: the least a user must open to fit it in.
     # Every millimetre here goes into the depth of the lever tip inside the mouth.
-    closed_opening_mm: float = 20.0
+    closed_opening_mm: float = 17.0
     max_opening_mm: float = 46.0
 
     # --- fits ------------------------------------------------------------------
-    sliding_clearance_mm: float = 0.4  # per side; one face of each slot is a bridge and sags a little
+    sliding_clearance_mm: float = 0.4  # per side; the roof of each slot prints on supports and comes out a little rough
     pin_hole_clearance_mm: float = 0.25  # on diameter; the lever shifts by this much on the pivot pin under load
     # Between the tang's top and the socket roof. Any gap lets the upper mouthpiece tip under load.
     tang_to_socket_roof_gap_mm: float = 0.2
@@ -85,14 +85,14 @@ class Design:
     lever_thickness_mm: float = 14.0
     base_cheek_mm: float = 5.0
     upper_tray_to_lever_gap_mm: float = 0.5
-    base_arm_to_lever_gap_mm: float = 1.5  # closed
+    base_arm_to_lever_gap_mm: float = 0.5  # closed; it only grows as the device opens
 
     # --- pivot and handles ---------------------------------------------------
     lever_length_mm: float = 112.0  # main pivot to the lower tray hinge
     pivot_pin_diameter_mm: float = 8.0
     pivot_to_lever_edge_mm: float = 10.5
     # The arms and handles carry most bending next to the pivot and none at the hand, so they taper.
-    lever_depth_at_knee_mm: float = 18.0  # deeper would crowd the lower lip
+    lever_depth_at_knee_mm: float = 20.0  # deeper would crowd the lower lip with the device closed
     lever_depth_at_pivot_mm: float = 36.0
     lever_handle_depth_mm: float = 22.0  # at the hand
     base_handle_angle_deg: float = -42.0
@@ -102,6 +102,7 @@ class Design:
     handle_gap_at_max_opening_mm: float = 5.0
     lever_handle_length_mm: float = 131.0
     hand_from_pivot_mm: float = 85.0  # middle of the squeezing hand, for force estimates
+    grip_edge_radius_mm: float = 5.0  # on the outer edges of both handles, which the hand squeezes
 
     # --- limit screw ---------------------------------------------------------
     screw_distance_from_pivot_mm: float = 100.0
@@ -222,10 +223,12 @@ class Design:
     def lever_top_edge(self) -> list[tuple[float, float]]:
         """Lever top edge from the hinge to the tangent point below the pivot (closed pose)."""
         top_z = -(self.tray_floor_mm + self.upper_tray_to_lever_gap_mm)
-        # the top edge steps down under the base head and runs parallel to the base arm
-        under_head = (self.head_front_x_mm, self.head_bottom_z_mm - self.base_arm_to_lever_gap_mm)
-        # the knee stays clear of the lower lip, below and in front of the lower teeth
-        knee = np.array([self.head_front_x_mm + 14.0, self.head_bottom_z_mm - 6.0])
+        # the top edge steps down under the base head and runs parallel to the base arm, a gap below it
+        gap = self.base_arm_to_lever_gap_mm
+        under_head = (self.head_front_x_mm, self.head_bottom_z_mm - gap)
+        # where the base's underside turns down to the pivot; the lever's knee is far enough out to clear the lower lip
+        base_knee = np.array([self.head_front_x_mm + 14.0, self.head_bottom_z_mm - 4.5])
+        knee = base_knee - (0.0, gap)
         # the straight run to the pivot is tangent to a circle of radius pivot_to_lever_edge around it
         to_pivot = self.pivot_xz - knee
         distance = np.linalg.norm(to_pivot)
@@ -238,6 +241,45 @@ class Design:
     def lever_arm_direction(self) -> np.ndarray:
         """Unit vector along the lever arm towards the pivot (closed pose)."""
         return unit(np.subtract(self.lever_top_edge[-1], self.lever_top_edge[-2]))
+
+    @property
+    def lever_arm_down(self) -> np.ndarray:
+        """Unit vector square to the lever arm, away from the base (closed pose)."""
+        normal = left_normal(self.lever_arm_direction)
+        return -normal if normal[1] > 0 else normal
+
+    @property
+    def lever_arm_end(self) -> tuple[float, float]:
+        """On the lever's top edge, just past the pivot (closed pose)."""
+        return offset_point(self.lever_top_edge[-1], self.lever_arm_direction, 10.0)
+
+    @property
+    def lever_handle_down(self) -> np.ndarray:
+        """Unit vector square to the lever handle, away from the base (closed pose)."""
+        normal = left_normal(self.lever_handle_direction_closed)
+        return normal if normal[1] < 0 else -normal
+
+    def lever_handle_point(self, from_pivot_mm: float, depth_mm: float = 0.0) -> tuple[float, float]:
+        """A point on the lever handle, measured along it from the pivot and outwards from its inner edge (closed pose)."""
+        inner_edge = offset_point(self.pivot_xz, self.lever_handle_down, self.pivot_to_lever_edge_mm)
+        return offset_point(offset_point(inner_edge, self.lever_handle_direction_closed, from_pivot_mm), self.lever_handle_down, depth_mm)
+
+    @cached_property
+    def lever_outer_edge(self) -> list[tuple[float, float]]:
+        """Outer edge of the lever's arm and handle, from the knee to the end of the handle (closed pose)."""
+        knee_outer = offset_point(self.lever_top_edge[3], self.lever_arm_down, self.lever_depth_at_knee_mm)
+        arm_outer_end = offset_point(self.lever_arm_end, self.lever_arm_down, self.lever_depth_at_pivot_mm)
+        handle_outer_start = self.lever_handle_point(-10.0, self.lever_depth_at_pivot_mm)
+        handle_outer_at_hand = self.lever_handle_point(self.hand_from_pivot_mm, self.lever_handle_depth_mm)
+        # the outer edges of arm and handle run on until they meet, away from the base
+        outer_corner = line_intersection(knee_outer, arm_outer_end, handle_outer_at_hand, handle_outer_start)
+        handle_outer_end = self.lever_handle_point(self.lever_handle_length_mm, self.lever_handle_depth_mm)
+        return [knee_outer, outer_corner, handle_outer_at_hand, handle_outer_end]
+
+    @property
+    def lever_grip_edge(self) -> list[tuple[float, float]]:
+        """The part of the lever's outer edge that the hand squeezes (closed pose)."""
+        return self.lever_outer_edge[1:]
 
     def _tray_top_line_z(self, x: float) -> float:
         """Top face of the lower tray in the closed pose, as z(x)."""
@@ -281,13 +323,9 @@ class Design:
         d = self
         pivot = d.pivot_xz
         top = d.lever_top_edge
-        arm = d.lever_arm_direction
-        arm_down = -left_normal(arm) if left_normal(arm)[1] > 0 else left_normal(arm)
         hinge = d.closed_hinge_xz
-
-        knee_outer = offset_point(top[3], arm_down, d.lever_depth_at_knee_mm)
-        arm_end = offset_point(top[4], arm, 10.0)
-        arm_outer_end = offset_point(arm_end, arm_down, d.lever_depth_at_pivot_mm)
+        knee_outer, outer_corner, handle_outer_at_hand, handle_outer_end = d.lever_outer_edge
+        arm_end = d.lever_arm_end
 
         # mouth and lip zone: flat on top, resting on the lower tray underneath
         rest_clearance = 0.3
@@ -301,19 +339,11 @@ class Design:
             (hinge[0] + 2.0, d._tray_top_line_z(hinge[0] + 2.0) + rest_clearance),
             (hinge[0] - 1.0, hinge[1] + 1.0),
         ]
-        handle = d.lever_handle_direction_closed
-        handle_down = left_normal(handle) if left_normal(handle)[1] < 0 else -left_normal(handle)
-        handle_start = offset_point(offset_point(pivot, handle_down, d.pivot_to_lever_edge_mm), handle, -10.0)
-        handle_end = offset_point(offset_point(pivot, handle_down, d.pivot_to_lever_edge_mm), handle, d.lever_handle_length_mm)
-        handle_at_hand = offset_point(offset_point(pivot, handle_down, d.pivot_to_lever_edge_mm), handle, d.hand_from_pivot_mm)
-        handle_outer_at_hand = offset_point(handle_at_hand, handle_down, d.lever_handle_depth_mm)
-        handle_outer_start = offset_point(handle_start, handle_down, d.lever_depth_at_pivot_mm)
-        # the outer edges of arm and handle run on until they meet, away from the base
-        outer_corner = line_intersection(knee_outer, arm_outer_end, handle_outer_at_hand, handle_outer_start)
+        handle_start = d.lever_handle_point(-10.0)
         arm_band = [top[3], arm_end, outer_corner, knee_outer]
-        handle_band = [handle_start, handle_end, offset_point(handle_end, handle_down, d.lever_handle_depth_mm), handle_outer_at_hand, outer_corner]
+        handle_band = [handle_start, d.lever_handle_point(d.lever_handle_length_mm), handle_outer_end, handle_outer_at_hand, outer_corner]
         corner_fill = [pivot, arm_end, outer_corner, handle_start]
-        neck_direction = unit(arm_down + handle_down)
+        neck_direction = unit(d.lever_arm_down + d.lever_handle_down)
         hump = geom.union_2d([geom.circle(pivot, 9.5), geom.capsule(pivot, offset_point(pivot, neck_direction, 16.0), 19.0)])
 
         body = geom.union_2d([geom.polygon(mouth), geom.polygon(arm_band), geom.polygon(handle_band), geom.polygon(corner_fill), hump])
@@ -395,13 +425,26 @@ class Design:
         """Boss under the base handle; it meets the lever handle at maximum opening (hard stop)."""
         return self.handle_gap_at_max_opening_mm
 
+    def base_handle_point(self, from_pivot_mm: float, above_pivot_mm: float) -> tuple[float, float]:
+        """A point measured along the base handle from the pivot, and square to it."""
+        return offset_point(offset_point(self.pivot_xz, self.base_handle_up, above_pivot_mm), self.base_handle_direction, from_pivot_mm)
+
+    @property
+    def base_grip_edge(self) -> list[tuple[float, float]]:
+        """Outer edge of the base handle, which the hand squeezes, from level with the pivot to the end."""
+        top_at_hand_mm = self.base_handle_depth_mm - self.handle_gap_offset_mm
+        return [
+            self.base_handle_point(-8.0, self.base_depth_at_pivot_mm - self.handle_gap_offset_mm),
+            self.base_handle_point(self.hand_from_pivot_mm, top_at_hand_mm),
+            self.base_handle_point(self.base_handle_length_mm, top_at_hand_mm),
+        ]
+
     @cached_property
     def base_profile(self):
         d = self
         pivot = d.pivot_xz
         handle = d.base_handle_direction
         up = d.base_handle_up
-        top_offset = d.base_handle_depth_mm - d.handle_gap_offset_mm
 
         head = geom.polygon(
             [
@@ -417,22 +460,20 @@ class Design:
         arm_bottom = list(lever_top.offset_curve(lever_gap if lever_top.offset_curve(1).centroid.y > lever_top.centroid.y else -lever_gap).coords)
         if arm_bottom[0][0] > arm_bottom[-1][0]:
             arm_bottom.reverse()
-        handle_top_start = offset_point(offset_point(pivot, up, d.base_depth_at_pivot_mm - d.handle_gap_offset_mm), handle, -8.0)
-        handle_top_at_hand = offset_point(offset_point(pivot, up, top_offset), handle, d.hand_from_pivot_mm)
+        handle_top_start, handle_top_at_hand, handle_end_top = d.base_grip_edge
         arm = geom.polygon(
             [(d.head_front_x_mm + 2.0, d.head_bottom_z_mm), (d.head_rear_x_mm, d.head_top_z_mm), handle_top_start]
             + [offset_point(pivot, up, -2.0)]
             + arm_bottom[::-1]
         )
-        handle_end_top = offset_point(offset_point(pivot, up, top_offset), handle, d.base_handle_length_mm)
-        handle_end_bottom = offset_point(offset_point(pivot, up, -d.handle_gap_offset_mm), handle, d.base_handle_length_mm)
+        handle_end_bottom = d.base_handle_point(d.base_handle_length_mm, -d.handle_gap_offset_mm)
         handle_band = geom.polygon(
             [
                 handle_top_start,
                 handle_top_at_hand,
                 handle_end_top,
                 handle_end_bottom,
-                offset_point(offset_point(pivot, up, -d.handle_gap_offset_mm), handle, -6.0),
+                d.base_handle_point(-6.0, -d.handle_gap_offset_mm),
             ]
         )
         boss_centre = offset_point(d.screw_axis_point_xz, up, -d.handle_gap_offset_mm - d.screw_boss_depth_mm / 2)

@@ -17,6 +17,7 @@ from render import render
 ROOT = pathlib.Path(__file__).parent
 STL_DIR, IMAGE_DIR = ROOT / "stl", ROOT / "docs" / "images"
 BED_MM = 250.0
+CONTACT_BACKOFF_MM = 0.05  # of opening; faces that touch by design coincide only to within the polygon simplification
 
 
 def to_trimesh(solid: Manifold) -> trimesh.Trimesh:
@@ -74,10 +75,11 @@ def check_assembly(assembly: Assembly, report: list[str]):
     report.append(f"Scale reads {d.closed_opening_mm:.1f} mm fully closed, {d.max_opening_mm:.0f} mm at the hard stop")
     report.append("\nopening  lever turn  tray tilt  path error  interference")
     for opening in sorted({d.closed_opening_mm, *range(d.scale_first_tick_mm, int(d.max_opening_mm), 4), d.max_opening_mm}):
-        worst = max(assembly.interference_mm3(opening).values())
-        hardware = {**assembly.posed(opening), **assembly.hardware(max(opening, d.scale_first_tick_mm))}
-        names = list(hardware)
-        worst = max([worst] + [(hardware[a] ^ hardware[b]).volume() for i, a in enumerate(names) for b in names[i + 1 :]])
+        setting = max(opening, d.scale_first_tick_mm)
+        # the screw, and at 46 mm the hard stop, touch the lever face to face, so the lever is checked just short of them
+        posed = {**assembly.posed(min(opening, setting - CONTACT_BACKOFF_MM)), **assembly.hardware(setting)}
+        names = list(posed)
+        worst = max((posed[a] ^ posed[b]).volume() for i, a in enumerate(names) for b in names[i + 1 :])
         assert worst < 0.05, (opening, worst)
         report.append(
             f"{opening:6.1f}   {np.degrees(d.lever_rotation_rad(opening)):6.1f} deg {np.degrees(d.tray_tilt_rad(opening)):6.1f} deg"

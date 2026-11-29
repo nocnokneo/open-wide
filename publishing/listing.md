@@ -18,9 +18,9 @@ The listing stays short and sends readers to the guide, which is the single sour
 | Field | Value |
 | --- | --- |
 | Title | Open Wide: jaw stretcher for trismus rehab (no hardware) |
-| Summary | A hand-squeezed jaw stretcher that follows the jaw's own arc, with a self-levelling lower tray and an adjustable limit. Eight printed parts, no screws, no supports. |
+| Summary | A hand-squeezed jaw stretcher that follows the jaw's own arc, with a self-levelling lower tray and an adjustable limit. Eight printed parts, no screws. |
 | License | Creative Commons Attribution 4.0 (CC BY 4.0) |
-| Tags | trismus, jaw, jaw stretcher, TMJ, rehab, physical therapy, medical, PETG, no supports, no hardware |
+| Tags | trismus, jaw, jaw stretcher, TMJ, rehab, physical therapy, medical, PETG, no hardware |
 | Category | The closest health or medical category the site offers |
 | Material | PETG |
 | Photos | `docs/images/photo.jpg` first, then `assembly_30mm.png`, `sections_overview.png`, `print_layout.png`, `tray_fitting_1_hook_on.png`, `scale_and_limit_screw.png` from `docs/images/` |
@@ -34,11 +34,14 @@ Squeeze the handles and the two mouthpieces push your teeth apart, gently and un
 
 • Moves the way a jaw moves: the lower mouthpiece swings down and back along the jaw's own arc.
 • Sits flat on your teeth: the lower tray pivots freely and levels itself.
-• You set the limit: a thumbscrew stops the handles at the opening you choose, from 20 to 46 mm.
-• Everything is printed: eight parts, no screws, no springs, no supports.
+• You set the limit: a thumbscrew stops the handles at the opening you choose, from 17 to 46 mm.
+• Everything is printed: eight parts, no screws, no springs.
 
 PRINTING
-PETG, 0.2 mm layers, 6 walls, 40 % gyroid infill. All parts are already oriented. Print two pivot pins. tooth_pads.stl is optional: templates for cutting soft tooth pads from silicone sheet, or the pads themselves if printed in TPU (see the guide).
+PETG, 0.2 mm layers, 6 walls, 40 % gyroid infill, supports everywhere. All parts are already oriented. Print two pivot pins. tooth_pads.stl is optional: templates for cutting soft tooth pads from silicone sheet, or the pads themselves if printed in TPU (see the guide).
+
+NO PRINTER? Libraries, makerspaces and online print services can print it:
+https://nocnokneo.github.io/open-wide/#no-printer
 
 FULL GUIDE (assembly, setting the limit, use, troubleshooting):
 https://nocnokneo.github.io/open-wide/

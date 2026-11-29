@@ -18,11 +18,11 @@ Status: one copy printed (Bambu P1S, PETG) and in use by the author.
 
 | Goal | How |
 | --- | --- |
-| The lower mouthpiece follows the jaw's curved path | The main pivot is placed so the lower tray's hinge follows the modelled jaw path within about 1 mm over the whole range, 20 to 46 mm |
+| The lower mouthpiece follows the jaw's curved path | The main pivot is placed so the lower tray's hinge follows the modelled jaw path within about 1.3 mm over the whole range, 17 to 46 mm |
 | The mouthpieces stay flat on the teeth | The lower tray swings freely on a hinge under the teeth and levels itself |
 | The mouthpieces fit the teeth | Horseshoe trays with a rimmed channel for the teeth |
 | The opening has an adjustable limit | Thumbscrew between the handles, with a millimetre scale; hard stop at 46 mm |
-| Little opening is lost to flex | The arms and handles bend most next to the pivot, so they taper to 36 mm deep there |
+| Little opening is lost to flex | The arms and handles bend most next to the pivot, so they taper to 36 mm deep there; gussets keep the upper tray from hinging where it meets its stem |
 
 Every joint is a pin or a hook, so nothing slides under load.
 A sliding joint would carry a large sideways load here, and in printed plastic it would lose a third or more of the squeeze to friction and could stick open.
@@ -37,7 +37,7 @@ The jaw is modelled as rotating about a point 78 mm behind and 4 mm below the up
 Results are in `report.txt`.
 
 * No two parts overlap at any opening from closed to 46 mm, including the pins, screw and nut.
-* The lower tray stays hooked at every tilt up to 150°, against a working maximum of 51°.
+* The lower tray stays hooked at every tilt it reaches in use, with at least 30° to spare.
 * The nut threads onto the screw, and the thread has the handedness set in `design.py`.
 * Every STL is watertight and fits a 250 mm bed.
 
@@ -59,7 +59,7 @@ uv pip install --python .venv/bin/python -r requirements.txt
 | `design.py` | Parameters, kinematic layout, side profiles |
 | `kinematics.py` | Jaw model and pivot fit |
 | `parts.py` | 3D parts |
-| `assembly.py` | Poses and collision checks |
+| `assembly.py` | Poses of the parts |
 | `make.py` | Checks, STL export, renders |
 | `stiffness.py`, `fea.py` | Flex under load, by finite elements |
 | `docs/` | The guide, served by GitHub Pages |

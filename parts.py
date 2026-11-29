@@ -39,6 +39,7 @@ def base(d: Design = DESIGN, fine_details: bool = True) -> Manifold:
         solid = geom.extrude_chamfered(d.base_profile, -half_width, half_width, chamfer=1.0)
     else:
         solid = geom.extrude(d.base_profile, -half_width, half_width)
+    grip = geom.rounded_edges_cutter(d.base_grip_edge, -half_width, half_width, d.grip_edge_radius_mm)
 
     pivot_pocket = geom.extrude(d.pivot_pocket_shape, -half_slot, half_slot)
     socket = geom.extrude(
@@ -51,7 +52,7 @@ def base(d: Design = DESIGN, fine_details: bool = True) -> Manifold:
         geom.cylinder_z(d.pivot_xz, hole_radius, -half_width, half_width),
         geom.cylinder_z(d.mouthpiece_pin_xz, hole_radius, -half_width, half_width),
     ]
-    return solid - geom.union([pivot_pocket, socket, *holes, _screw_hole(d), _nut_pocket(d)])
+    return solid - geom.union([grip, pivot_pocket, socket, *holes, _screw_hole(d), _nut_pocket(d)])
 
 
 def _handle_frame(d: Design):
@@ -87,11 +88,12 @@ def lever(d: Design = DESIGN, fine_details: bool = True) -> Manifold:
     """fine_details adds edge chamfers and the engraved scale; they carry no load, so the stiffness analysis leaves them out."""
     half = d.lever_thickness_mm / 2
     hole = geom.cylinder_z(d.pivot_xz, d.pin_hole_diameter_mm / 2, -half, half)
+    grip = geom.rounded_edges_cutter(d.lever_grip_edge, -half, half, d.grip_edge_radius_mm)
     if not fine_details:
-        return geom.extrude(d.lever_profile, -half, half) - hole
+        return geom.extrude(d.lever_profile, -half, half) - geom.union([hole, grip])
     solid = geom.extrude_chamfered(d.lever_profile, -half, half, chamfer=0.8)
     engraving = geom.extrude(d.scale_engraving, half - 0.6, half + 1)
-    return solid - geom.union([hole, engraving])
+    return solid - geom.union([hole, grip, engraving])
 
 
 # ----------------------------------------------------------------------- trays
@@ -178,21 +180,28 @@ def upper_mouthpiece(d: Design = DESIGN, fine_details: bool = True) -> Manifold:
     fine_details adds the pad lips and softened edges; they carry no load, so the stiffness analysis leaves them out.
     """
     plan = tray_plan(d)
-    plate_shape = geom.rounded(plan.outline.convex_hull, convex_radius=2.0)
-    plate = _plate(plate_shape, -d.tray_floor_mm, 0)
-    rims = tray_rims(d, fine_details)
-
+    tray_shape = geom.rounded(plan.outline.convex_hull, convex_radius=2.0)
     front_x = d.channel_width_mm / 2 + d.rim_width_mm - 2.0
     tang_start = d.head_front_x_mm + 0.3
     tang_end = d.head_front_x_mm + d.tang_length_mm
     tang_top = d.tang_top_z_mm
     stem_top = 5.6
+    half_stem, half_tang = 12.0, d.lever_thickness_mm / 2 - 0.1
+    stem_root_end_x = tang_start - 6.5  # the stem narrows from here to the tang
+    stem_root = rectangle(front_x, -half_stem, stem_root_end_x, half_stem)
+    # gussets fill out from the stem to the edge of the tray, flush with the rim tops, so the tray does not hinge where it meets the stem
+    plate_shape = geom.union_2d([tray_shape, stem_root]).convex_hull
+    plate = _plate(plate_shape, -d.tray_floor_mm, 0)
+    gusset_plan = plate_shape.difference(tray_shape).buffer(d.rim_width_mm / 2).intersection(plate_shape)  # overlapping the outer rim
+    gusset_edge_top = d.rim_height_mm - 0.6  # the outer top edge is broken like the plate's back edge
+    gussets = geom.extrude(gusset_plan, 0, gusset_edge_top) + geom.extrude(gusset_plan.intersection(plate_shape.buffer(-0.6)), gusset_edge_top, d.rim_height_mm)
+    rims = tray_rims(d, fine_details)
+
     stem_profile = Polygon(
         [(front_x, -d.tray_floor_mm), (front_x, d.rim_height_mm), (front_x + 4, stem_top), (tang_start - 6, stem_top), (tang_start, tang_top), (tang_start + 1, tang_top), (tang_start + 1, -d.tray_floor_mm)]
     )
-    half_stem, half_tang = 12.0, d.lever_thickness_mm / 2 - 0.1
     stem_plan = Polygon(
-        [(front_x, -half_stem), (tang_start - 6.5, -half_stem), (tang_start - 1.0, -half_tang), (tang_start + 1, -half_tang), (tang_start + 1, half_tang), (tang_start - 1.0, half_tang), (tang_start - 6.5, half_stem), (front_x, half_stem)]
+        [(front_x, -half_stem), (stem_root_end_x, -half_stem), (tang_start - 1.0, -half_tang), (tang_start + 1, -half_tang), (tang_start + 1, half_tang), (tang_start - 1.0, half_tang), (stem_root_end_x, half_stem), (front_x, half_stem)]
     )
     if fine_details:
         stem = _soft_edged(geom.rounded(stem_profile, convex_radius=1.0), geom.rounded(stem_plan, convex_radius=1.5), half_stem, softness=1.2)
@@ -202,7 +211,7 @@ def upper_mouthpiece(d: Design = DESIGN, fine_details: bool = True) -> Manifold:
     tang_profile = geom.rounded(rectangle(tang_start, -d.tray_floor_mm, tang_end, tang_top), convex_radius=0.8)
     tang = extrude_side(tang_profile, -half_tang, half_tang)
     pin_hole = lateral_cylinder(d.mouthpiece_pin_xz, d.pin_hole_diameter_mm / 2, -half_tang - 1, half_tang + 1)
-    return geom.union([plate, rims, stem, tang]) - pin_hole
+    return geom.union([plate, gussets, rims, stem, tang]) - pin_hole
 
 
 def _soft_edged(profile_xz, plan_xy, half_width: float, softness: float, layer: float = 0.3) -> Manifold:

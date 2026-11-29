@@ -1,4 +1,4 @@
-"""Poses of the parts in the device frame, and collision checks between them."""
+"""Poses of the parts in the device frame."""
 
 import numpy as np
 from manifold3d import Manifold
@@ -73,8 +73,3 @@ class Assembly:
             "pin_pivot": pin_at(d.pivot_xz),
             "pin_mouthpiece": pin_at(d.mouthpiece_pin_xz),
         }
-
-    def interference_mm3(self, opening_mm: float, tilt_rad: float | None = None) -> dict[str, float]:
-        posed = self.posed(opening_mm, tilt_rad)
-        names = list(posed)
-        return {f"{a}-{b}": (posed[a] ^ posed[b]).volume() for i, a in enumerate(names) for b in names[i + 1 :]}
