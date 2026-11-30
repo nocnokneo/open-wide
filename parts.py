@@ -141,11 +141,14 @@ def tooth_pads(d: Design = DESIGN) -> Manifold:
     return pad + pad.translate((0, y_max - y_min + 4, 0))
 
 
+BACK_EDGE_BREAK_MM = 0.6  # on the tray floors' back face, the one away from the teeth
+
+
 def _plate(shape, z_back: float, z_tooth_side: float) -> Manifold:
     """Tray floor with its back edge (the face away from the teeth) broken."""
-    step = 0.6 if z_tooth_side > z_back else -0.6
+    step = BACK_EDGE_BREAK_MM if z_tooth_side > z_back else -BACK_EDGE_BREAK_MM
     full = geom.extrude(shape, min(z_back + step, z_tooth_side), max(z_back + step, z_tooth_side))
-    edge = geom.extrude(shape.buffer(-0.6), min(z_back, z_back + step), max(z_back, z_back + step))
+    edge = geom.extrude(shape.buffer(-BACK_EDGE_BREAK_MM), min(z_back, z_back + step), max(z_back, z_back + step))
     return full + edge
 
 
@@ -193,8 +196,8 @@ def upper_mouthpiece(d: Design = DESIGN, fine_details: bool = True) -> Manifold:
     plate_shape = geom.union_2d([tray_shape, stem_root]).convex_hull
     plate = _plate(plate_shape, -d.tray_floor_mm, 0)
     gusset_plan = plate_shape.difference(tray_shape).buffer(d.rim_width_mm / 2).intersection(plate_shape)  # overlapping the outer rim
-    gusset_edge_top = d.rim_height_mm - 0.6  # the outer top edge is broken like the plate's back edge
-    gussets = geom.extrude(gusset_plan, 0, gusset_edge_top) + geom.extrude(gusset_plan.intersection(plate_shape.buffer(-0.6)), gusset_edge_top, d.rim_height_mm)
+    gusset_edge_top = d.rim_height_mm - BACK_EDGE_BREAK_MM  # the outer top edge is broken like the plate's back edge
+    gussets = geom.extrude(gusset_plan, 0, gusset_edge_top) + geom.extrude(gusset_plan.intersection(plate_shape.buffer(-BACK_EDGE_BREAK_MM)), gusset_edge_top, d.rim_height_mm)
     rims = tray_rims(d, fine_details)
 
     stem_profile = Polygon(
@@ -233,21 +236,26 @@ def lower_tray(d: Design = DESIGN, fine_details: bool = True) -> Manifold:
     """
     plan = tray_plan(d)
     web = plan.inside_arch.intersection(rectangle(-60, -60, -6.0, 60))
-    hinge_x, hinge_z = d.hinge_in_tray_xz
-    half_slot = d.slot_width_mm / 2
-    reach = d.hook_inner_radius_mm + d.hook_lip_mm + 0.6
-    # open to the rear so the tray can swing right over the lever tip when it is hooked on
-    window = rectangle(-60, -half_slot, hinge_x + reach, half_slot)
-    plate_shape = geom.rounded(geom.union_2d([plan.outline, web]), convex_radius=1.5).difference(window)
-    plate = _plate(plate_shape, d.tray_floor_mm, 0)
+    plate_shape = geom.rounded(geom.union_2d([plan.outline, web]), convex_radius=1.5)
     rims = tray_rims(d, fine_details).mirror((0, 0, 1))
 
-    bar_profile = geom.circle((hinge_x, hinge_z), d.hinge_bar_radius_mm).intersection(rectangle(-60, -10, 60, d.tray_floor_mm))
+    hinge_x, hinge_z = d.hinge_in_tray_xz
+    half_slot = d.slot_width_mm / 2
     anchor_width = 3.4
-    bar = extrude_side(bar_profile, -half_slot - anchor_width, half_slot + anchor_width)
-    anchor_profile = geom.rounded(rectangle(hinge_x - 4.5, hinge_z - d.hinge_bar_radius_mm - 0.7, hinge_x + 4.5, d.tray_floor_mm), convex_radius=0.6)
-    anchors = [extrude_side(anchor_profile, sign * half_slot, sign * (half_slot + anchor_width)) if sign > 0 else extrude_side(anchor_profile, -half_slot - anchor_width, -half_slot) for sign in (1, -1)]
-    return geom.union([plate, rims, bar, *anchors])
+    hinge_block_profile = geom.rounded(rectangle(hinge_x - 4.5, hinge_z - d.hinge_bar_radius_mm - 0.7, hinge_x + 4.5, d.tray_floor_mm), convex_radius=0.6)
+    hinge_block = extrude_side(hinge_block_profile, -half_slot - anchor_width, half_slot + anchor_width)
+    bar = lateral_cylinder((hinge_x, hinge_z), d.hinge_bar_radius_mm, -half_slot - 1, half_slot + 1)
+
+    # open to the rear so the tray can swing right over the lever tip when it is hooked on
+    reach = d.hook_inner_radius_mm + d.hook_lip_mm + 0.6
+    slot = rectangle(-60, -half_slot, hinge_x + reach, half_slot)
+    break_z = d.tray_floor_mm - BACK_EDGE_BREAK_MM
+    outside_back_face = rectangle(-100, -100, 100, 100).difference(plate_shape.buffer(-BACK_EDGE_BREAK_MM))
+    cut = geom.extrude(slot, -50, break_z) + geom.extrude(geom.union_2d([slot.buffer(BACK_EDGE_BREAK_MM), outside_back_face]), break_z, 50)
+    # One cut through the plate and the hinge block leaves the bar across the slot and the anchors holding its ends, so each face
+    # of the slot is a single face: faces of separate solids meeting in one plane leave slivers that slicers report as mesh errors.
+    plate_and_hinge = geom.extrude(plate_shape, 0, d.tray_floor_mm) + hinge_block - (cut - bar)
+    return geom.union([plate_and_hinge, rims])
 
 
 # -------------------------------------------------------------------- hardware

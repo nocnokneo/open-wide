@@ -39,7 +39,7 @@ Results are in `report.txt`.
 * No two parts overlap at any opening from closed to 46 mm, including the pins, screw and nut.
 * The lower tray stays hooked at every tilt it reaches in use, with at least 30° to spare.
 * The nut threads onto the screw, and the thread has the handedness set in `design.py`.
-* Every STL is watertight and fits a 250 mm bed.
+* Every STL, read back the way a slicer reads it, is a closed solid with no broken edges, and fits a 250 mm bed.
 
 It also estimates how much opening the device gives away at the stop under 50 N between the teeth.
 `stiffness.py` solves the base, lever and upper mouthpiece by finite elements, on voxels, with solid walls and shells and softer infill as the guide's print settings make them; the pivot pin and the play in the joints are added by hand.

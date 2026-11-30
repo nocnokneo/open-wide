@@ -18,6 +18,9 @@ ROOT = pathlib.Path(__file__).parent
 STL_DIR, IMAGE_DIR = ROOT / "stl", ROOT / "docs" / "images"
 BED_MM = 250.0
 CONTACT_BACKOFF_MM = 0.05  # of opening; faces that touch by design coincide only to within the polygon simplification
+# Faces of solids that meet exactly can leave zero-width slivers and pinched vertices in a boolean's result. An STL file
+# merges vertices by position, which turns those into broken edges; simplifying the mesh to a micron removes them.
+STL_TOLERANCE_MM = 0.001
 
 
 def to_trimesh(solid: Manifold) -> trimesh.Trimesh:
@@ -55,9 +58,10 @@ def export_stls(report: list[str]) -> dict[str, Manifold]:
     laid_out = {name: laid_out_for_printing(solid) for name, solid in printable_parts().items()}
     report.append("Printable parts (as laid on the bed):")
     for name, solid in laid_out.items():
-        mesh = to_trimesh(solid)
-        assert mesh.is_watertight, name
-        mesh.export(STL_DIR / f"{name}.stl")
+        path = STL_DIR / f"{name}.stl"
+        to_trimesh(solid.simplify(STL_TOLERANCE_MM)).export(path)
+        mesh = trimesh.load(path)  # as a slicer reads it, merging vertices by position
+        assert mesh.is_volume, f"{name}: a slicer would report broken edges"
         size = mesh.extents
         assert max(size[:2]) <= BED_MM, (name, size)
         report.append(f"  {name:20s} {size[0]:6.1f} x {size[1]:5.1f} x {size[2]:5.1f} mm   {solid.volume() / 1000:5.1f} cm3 solid")
