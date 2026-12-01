@@ -9,6 +9,7 @@ from manifold3d import Manifold
 
 import geom
 import parts
+import stiffness
 from assembly import Assembly, about_lateral_axis
 from design import DESIGN as d
 from render import render
@@ -16,6 +17,10 @@ from render import render
 ROOT = pathlib.Path(__file__).parent
 STL_DIR, IMAGE_DIR = ROOT / "stl", ROOT / "docs" / "images"
 BED_MM = 250.0
+CONTACT_BACKOFF_MM = 0.05  # of opening; faces that touch by design coincide only to within the polygon simplification
+# Faces of solids that meet exactly can leave zero-width slivers and pinched vertices in a boolean's result. An STL file
+# merges vertices by position, which turns those into broken edges; simplifying the mesh to a micron removes them.
+STL_TOLERANCE_MM = 0.001
 
 
 def to_trimesh(solid: Manifold) -> trimesh.Trimesh:
@@ -53,9 +58,10 @@ def export_stls(report: list[str]) -> dict[str, Manifold]:
     laid_out = {name: laid_out_for_printing(solid) for name, solid in printable_parts().items()}
     report.append("Printable parts (as laid on the bed):")
     for name, solid in laid_out.items():
-        mesh = to_trimesh(solid)
-        assert mesh.is_watertight, name
-        mesh.export(STL_DIR / f"{name}.stl")
+        path = STL_DIR / f"{name}.stl"
+        to_trimesh(solid.simplify(STL_TOLERANCE_MM)).export(path)
+        mesh = trimesh.load(path)  # as a slicer reads it, merging vertices by position
+        assert mesh.is_volume, f"{name}: a slicer would report broken edges"
         size = mesh.extents
         assert max(size[:2]) <= BED_MM, (name, size)
         report.append(f"  {name:20s} {size[0]:6.1f} x {size[1]:5.1f} x {size[2]:5.1f} mm   {solid.volume() / 1000:5.1f} cm3 solid")
@@ -63,20 +69,21 @@ def export_stls(report: list[str]) -> dict[str, Manifold]:
 
 
 def check_assembly(assembly: Assembly, report: list[str]):
-    grip_mm = 85.0
+    grip_mm = d.hand_from_pivot_mm
     report.append(f"\nHand force = {d.lever_length_mm / grip_mm:.2f} x force on the teeth (hand {grip_mm:.0f} mm from the pivot)")
-    for opening in (d.closed_opening_mm, 20, 30, 40, d.max_opening_mm):
+    for opening in (d.closed_opening_mm, 30, 40, d.max_opening_mm):
         remaining = d.max_lever_rotation_rad - d.lever_rotation_rad(opening)
         gap = d.handle_gap_at_max_opening_mm + grip_mm * np.tan(remaining)
-        report.append(f"  handle gap at the grip, opening {opening:4.1f} mm: {gap:4.1f} mm (grip span {gap + d.base_handle_depth_mm + d.lever_depth_mm:4.1f} mm)")
+        report.append(f"  handle gap at the grip, opening {opening:4.1f} mm: {gap:4.1f} mm (grip span {gap + d.base_handle_depth_mm + d.lever_handle_depth_mm:4.1f} mm)")
     report.append(f"\nMain pivot at x = {d.pivot_xz[0]:.1f}, z = {d.pivot_xz[1]:.1f} mm from the upper incisal edge")
     report.append(f"Scale reads {d.closed_opening_mm:.1f} mm fully closed, {d.max_opening_mm:.0f} mm at the hard stop")
     report.append("\nopening  lever turn  tray tilt  path error  interference")
-    for opening in [d.closed_opening_mm, *range(14, int(d.max_opening_mm) + 1, 4)]:
-        worst = max(assembly.interference_mm3(opening).values())
-        hardware = {**assembly.posed(opening), **assembly.hardware(max(opening, 14))}
-        names = list(hardware)
-        worst = max([worst] + [(hardware[a] ^ hardware[b]).volume() for i, a in enumerate(names) for b in names[i + 1 :]])
+    for opening in sorted({d.closed_opening_mm, *range(d.scale_first_tick_mm, int(d.max_opening_mm), 4), d.max_opening_mm}):
+        setting = max(opening, d.scale_first_tick_mm)
+        # the screw, and at 46 mm the hard stop, touch the lever face to face, so the lever is checked just short of them
+        posed = {**assembly.posed(min(opening, setting - CONTACT_BACKOFF_MM)), **assembly.hardware(setting)}
+        names = list(posed)
+        worst = max((posed[a] ^ posed[b]).volume() for i, a in enumerate(names) for b in names[i + 1 :])
         assert worst < 0.05, (opening, worst)
         report.append(
             f"{opening:6.1f}   {np.degrees(d.lever_rotation_rad(opening)):6.1f} deg {np.degrees(d.tray_tilt_rad(opening)):6.1f} deg"
@@ -138,7 +145,7 @@ def check_pad_lip(report: list[str]):
 def write_renders(assembly: Assembly, laid_out: dict[str, Manifold]):
     IMAGE_DIR.mkdir(parents=True, exist_ok=True)
     for opening in (d.closed_opening_mm, 30.0, d.max_opening_mm):
-        scene = {**assembly.posed(opening), **assembly.hardware(max(opening, 14))}
+        scene = {**assembly.posed(opening), **assembly.hardware(max(opening, d.scale_first_tick_mm))}
         tag = "closed" if opening == d.closed_opening_mm else f"{opening:.0f}mm"
         render(scene, str(IMAGE_DIR / f"section_{tag}.png"), "side", clip_y=0.01)
     _write_sections_overview()
@@ -146,7 +153,7 @@ def write_renders(assembly: Assembly, laid_out: dict[str, Manifold]):
     render(scene, str(IMAGE_DIR / "assembly_30mm.png"), "iso")
     handle_end = d.pivot_xz + 118 * d.base_handle_direction
     render(scene, str(IMAGE_DIR / "scale_and_limit_screw.png"), "iso", zoom=1.0, camera=[(handle_end[0] + 30, -170, handle_end[1] - 10), (handle_end[0] - 12, 0, handle_end[1] + 4), (0, 0, 1)])
-    closed = {**assembly.posed(d.closed_opening_mm), **assembly.hardware(14)}
+    closed = {**assembly.posed(d.closed_opening_mm), **assembly.hardware(d.scale_first_tick_mm)}
     render(closed, str(IMAGE_DIR / "mouth_end_closed_section.png"), "side", clip_y=0.01, focus=(8, -4, 52), size=(1500, 900))
     wide = {**assembly.posed(d.max_opening_mm), **assembly.hardware(d.max_opening_mm)}
     render(wide, str(IMAGE_DIR / "mouth_end_46mm_section.png"), "side", clip_y=0.01, focus=(2, -22, 80), size=(1500, 900))
@@ -235,6 +242,7 @@ def main():
     check_hinge_retention(assembly, report)
     check_thread(report)
     check_pad_lip(report)
+    report.extend(["", *stiffness.flex_report(d).lines()])
     (ROOT / "report.txt").write_text("\n".join(report) + "\n")
     print("\n".join(report))
     write_renders(assembly, laid_out)

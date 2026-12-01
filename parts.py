@@ -31,10 +31,15 @@ def lateral_cylinder(centre_xz, radius: float, lateral_min: float, lateral_max: 
 
 
 # --------------------------------------------------------------------- plates
-def base(d: Design = DESIGN) -> Manifold:
+def base(d: Design = DESIGN, fine_details: bool = True) -> Manifold:
+    """fine_details adds edge chamfers; they carry no load, so the stiffness analysis leaves them out."""
     half_width = d.base_width_mm / 2
     half_slot = d.slot_width_mm / 2
-    solid = geom.extrude_chamfered(d.base_profile, -half_width, half_width, chamfer=1.0)
+    if fine_details:
+        solid = geom.extrude_chamfered(d.base_profile, -half_width, half_width, chamfer=1.0)
+    else:
+        solid = geom.extrude(d.base_profile, -half_width, half_width)
+    grip = geom.rounded_edges_cutter(d.base_grip_edge, -half_width, half_width, d.grip_edge_radius_mm)
 
     pivot_pocket = geom.extrude(d.pivot_pocket_shape, -half_slot, half_slot)
     socket = geom.extrude(
@@ -47,7 +52,7 @@ def base(d: Design = DESIGN) -> Manifold:
         geom.cylinder_z(d.pivot_xz, hole_radius, -half_width, half_width),
         geom.cylinder_z(d.mouthpiece_pin_xz, hole_radius, -half_width, half_width),
     ]
-    return solid - geom.union([pivot_pocket, socket, *holes, _screw_hole(d), _nut_pocket(d)])
+    return solid - geom.union([grip, pivot_pocket, socket, *holes, _screw_hole(d), _nut_pocket(d)])
 
 
 def _handle_frame(d: Design):
@@ -79,12 +84,16 @@ def _nut_pocket(d: Design) -> Manifold:
     return geom.extrude(Polygon(corners), -d.base_width_mm / 2 + floor, d.base_width_mm / 2 + 1)
 
 
-def lever(d: Design = DESIGN) -> Manifold:
+def lever(d: Design = DESIGN, fine_details: bool = True) -> Manifold:
+    """fine_details adds edge chamfers and the engraved scale; they carry no load, so the stiffness analysis leaves them out."""
     half = d.lever_thickness_mm / 2
-    solid = geom.extrude_chamfered(d.lever_profile, -half, half, chamfer=0.8)
     hole = geom.cylinder_z(d.pivot_xz, d.pin_hole_diameter_mm / 2, -half, half)
+    grip = geom.rounded_edges_cutter(d.lever_grip_edge, -half, half, d.grip_edge_radius_mm)
+    if not fine_details:
+        return geom.extrude(d.lever_profile, -half, half) - geom.union([hole, grip])
+    solid = geom.extrude_chamfered(d.lever_profile, -half, half, chamfer=0.8)
     engraving = geom.extrude(d.scale_engraving, half - 0.6, half + 1)
-    return solid - geom.union([hole, engraving])
+    return solid - geom.union([hole, grip, engraving])
 
 
 # ----------------------------------------------------------------------- trays
@@ -132,20 +141,25 @@ def tooth_pads(d: Design = DESIGN) -> Manifold:
     return pad + pad.translate((0, y_max - y_min + 4, 0))
 
 
+BACK_EDGE_BREAK_MM = 0.6  # on the tray floors' back face, the one away from the teeth
+
+
 def _plate(shape, z_back: float, z_tooth_side: float) -> Manifold:
     """Tray floor with its back edge (the face away from the teeth) broken."""
-    step = 0.6 if z_tooth_side > z_back else -0.6
+    step = BACK_EDGE_BREAK_MM if z_tooth_side > z_back else -BACK_EDGE_BREAK_MM
     full = geom.extrude(shape, min(z_back + step, z_tooth_side), max(z_back + step, z_tooth_side))
-    edge = geom.extrude(shape.buffer(-0.6), min(z_back, z_back + step), max(z_back, z_back + step))
+    edge = geom.extrude(shape.buffer(-BACK_EDGE_BREAK_MM), min(z_back, z_back + step), max(z_back, z_back + step))
     return full + edge
 
 
-def tray_rims(d: Design = DESIGN, slice_mm: float = 0.1) -> Manifold:
+def tray_rims(d: Design = DESIGN, fine_details: bool = True, slice_mm: float = 0.1) -> Manifold:
     """Both rims standing on z = 0 with rounded top edges. Each leans over the channel to hold a pad down by its edges.
 
     The lips grow at 45 degrees from underneath, so they print without support with the rims pointing up.
     """
     plan = tray_plan(d)
+    if not fine_details:
+        return geom.extrude(geom.union_2d([plan.inner_rim, plan.outer_rim]), 0, d.rim_height_mm)
     edge_starts_mm = d.rim_height_mm - d.rim_edge_radius_mm
     slices = [geom.extrude(_rim_section(plan, 0.0, 0.0), 0, d.pad_lip_underside_height_mm)]
     for z_bottom in np.arange(d.pad_lip_underside_height_mm, d.rim_height_mm - slice_mm / 2, slice_mm):
@@ -163,31 +177,44 @@ def _rim_section(plan: TrayPlan, lip_mm: float, edge_inset_mm: float):
     return rims.buffer(-edge_inset_mm)
 
 
-def upper_mouthpiece(d: Design = DESIGN) -> Manifold:
-    """Upper tray, stem and tang in the device frame; prints as modelled (flat face down)."""
-    plan = tray_plan(d)
-    plate_shape = geom.rounded(plan.outline.convex_hull, convex_radius=2.0)
-    plate = _plate(plate_shape, -d.tray_floor_mm, 0)
-    rims = tray_rims(d)
+def upper_mouthpiece(d: Design = DESIGN, fine_details: bool = True) -> Manifold:
+    """Upper tray, stem and tang in the device frame; prints as modelled (flat face down).
 
+    fine_details adds the pad lips and softened edges; they carry no load, so the stiffness analysis leaves them out.
+    """
+    plan = tray_plan(d)
+    tray_shape = geom.rounded(plan.outline.convex_hull, convex_radius=2.0)
     front_x = d.channel_width_mm / 2 + d.rim_width_mm - 2.0
     tang_start = d.head_front_x_mm + 0.3
     tang_end = d.head_front_x_mm + d.tang_length_mm
-    tang_top = d.socket_top_z_mm - 0.35
+    tang_top = d.tang_top_z_mm
     stem_top = 5.6
+    half_stem, half_tang = 12.0, d.lever_thickness_mm / 2 - 0.1
+    stem_root_end_x = tang_start - 6.5  # the stem narrows from here to the tang
+    stem_root = rectangle(front_x, -half_stem, stem_root_end_x, half_stem)
+    # gussets fill out from the stem to the edge of the tray, flush with the rim tops, so the tray does not hinge where it meets the stem
+    plate_shape = geom.union_2d([tray_shape, stem_root]).convex_hull
+    plate = _plate(plate_shape, -d.tray_floor_mm, 0)
+    gusset_plan = plate_shape.difference(tray_shape).buffer(d.rim_width_mm / 2).intersection(plate_shape)  # overlapping the outer rim
+    gusset_edge_top = d.rim_height_mm - BACK_EDGE_BREAK_MM  # the outer top edge is broken like the plate's back edge
+    gussets = geom.extrude(gusset_plan, 0, gusset_edge_top) + geom.extrude(gusset_plan.intersection(plate_shape.buffer(-BACK_EDGE_BREAK_MM)), gusset_edge_top, d.rim_height_mm)
+    rims = tray_rims(d, fine_details)
+
     stem_profile = Polygon(
         [(front_x, -d.tray_floor_mm), (front_x, d.rim_height_mm), (front_x + 4, stem_top), (tang_start - 6, stem_top), (tang_start, tang_top), (tang_start + 1, tang_top), (tang_start + 1, -d.tray_floor_mm)]
     )
-    half_stem, half_tang = 12.0, d.lever_thickness_mm / 2 - 0.1
     stem_plan = Polygon(
-        [(front_x, -half_stem), (tang_start - 6.5, -half_stem), (tang_start - 1.0, -half_tang), (tang_start + 1, -half_tang), (tang_start + 1, half_tang), (tang_start - 1.0, half_tang), (tang_start - 6.5, half_stem), (front_x, half_stem)]
+        [(front_x, -half_stem), (stem_root_end_x, -half_stem), (tang_start - 1.0, -half_tang), (tang_start + 1, -half_tang), (tang_start + 1, half_tang), (tang_start - 1.0, half_tang), (stem_root_end_x, half_stem), (front_x, half_stem)]
     )
-    stem = _soft_edged(geom.rounded(stem_profile, convex_radius=1.0), geom.rounded(stem_plan, convex_radius=1.5), half_stem, softness=1.2)
+    if fine_details:
+        stem = _soft_edged(geom.rounded(stem_profile, convex_radius=1.0), geom.rounded(stem_plan, convex_radius=1.5), half_stem, softness=1.2)
+    else:
+        stem = extrude_side(stem_profile, -half_stem, half_stem) ^ geom.extrude(stem_plan, -50, 50)
 
     tang_profile = geom.rounded(rectangle(tang_start, -d.tray_floor_mm, tang_end, tang_top), convex_radius=0.8)
     tang = extrude_side(tang_profile, -half_tang, half_tang)
     pin_hole = lateral_cylinder(d.mouthpiece_pin_xz, d.pin_hole_diameter_mm / 2, -half_tang - 1, half_tang + 1)
-    return geom.union([plate, rims, stem, tang]) - pin_hole
+    return geom.union([plate, gussets, rims, stem, tang]) - pin_hole
 
 
 def _soft_edged(profile_xz, plan_xy, half_width: float, softness: float, layer: float = 0.3) -> Manifold:
@@ -202,33 +229,44 @@ def _soft_edged(profile_xz, plan_xy, half_width: float, softness: float, layer: 
     return geom.union(pieces)
 
 
-def lower_tray(d: Design = DESIGN) -> Manifold:
-    """Lower tray in its own frame: origin at the lower incisal edge, tooth plane z = 0, teeth below."""
+def lower_tray(d: Design = DESIGN, fine_details: bool = True) -> Manifold:
+    """Lower tray in its own frame: origin at the lower incisal edge, tooth plane z = 0, teeth below.
+
+    fine_details adds the pad lips and rounded rim edges; they carry no load, so the stiffness analysis leaves them out.
+    """
     plan = tray_plan(d)
     web = plan.inside_arch.intersection(rectangle(-60, -60, -6.0, 60))
+    plate_shape = geom.rounded(geom.union_2d([plan.outline, web]), convex_radius=1.5)
+    rims = tray_rims(d, fine_details).mirror((0, 0, 1))
+
     hinge_x, hinge_z = d.hinge_in_tray_xz
     half_slot = d.slot_width_mm / 2
-    reach = d.hook_inner_radius_mm + d.hook_lip_mm + 0.6
-    # open to the rear so the tray can swing right over the lever tip when it is hooked on
-    window = rectangle(-60, -half_slot, hinge_x + reach, half_slot)
-    plate_shape = geom.rounded(geom.union_2d([plan.outline, web]), convex_radius=1.5).difference(window)
-    plate = _plate(plate_shape, d.tray_floor_mm, 0)
-    rims = tray_rims(d).mirror((0, 0, 1))
-
-    bar_profile = geom.circle((hinge_x, hinge_z), d.hinge_bar_radius_mm).intersection(rectangle(-60, -10, 60, d.tray_floor_mm))
     anchor_width = 3.4
-    bar = extrude_side(bar_profile, -half_slot - anchor_width, half_slot + anchor_width)
-    anchor_profile = geom.rounded(rectangle(hinge_x - 4.5, hinge_z - d.hinge_bar_radius_mm - 0.7, hinge_x + 4.5, d.tray_floor_mm), convex_radius=0.6)
-    anchors = [extrude_side(anchor_profile, sign * half_slot, sign * (half_slot + anchor_width)) if sign > 0 else extrude_side(anchor_profile, -half_slot - anchor_width, -half_slot) for sign in (1, -1)]
-    return geom.union([plate, rims, bar, *anchors])
+    hinge_block_profile = geom.rounded(rectangle(hinge_x - 4.5, hinge_z - d.hinge_bar_radius_mm - 0.7, hinge_x + 4.5, d.tray_floor_mm), convex_radius=0.6)
+    hinge_block = extrude_side(hinge_block_profile, -half_slot - anchor_width, half_slot + anchor_width)
+    bar = lateral_cylinder((hinge_x, hinge_z), d.hinge_bar_radius_mm, -half_slot - 1, half_slot + 1)
+
+    # open to the rear so the tray can swing right over the lever tip when it is hooked on
+    reach = d.hook_inner_radius_mm + d.hook_lip_mm + 0.6
+    slot = rectangle(-60, -half_slot, hinge_x + reach, half_slot)
+    break_z = d.tray_floor_mm - BACK_EDGE_BREAK_MM
+    outside_back_face = rectangle(-100, -100, 100, 100).difference(plate_shape.buffer(-BACK_EDGE_BREAK_MM))
+    cut = geom.extrude(slot, -50, break_z) + geom.extrude(geom.union_2d([slot.buffer(BACK_EDGE_BREAK_MM), outside_back_face]), break_z, 50)
+    # One cut through the plate and the hinge block leaves the bar across the slot and the anchors holding its ends, so each face
+    # of the slot is a single face: faces of separate solids meeting in one plane leave slivers that slicers report as mesh errors.
+    plate_and_hinge = geom.extrude(plate_shape, 0, d.tray_floor_mm) + hinge_block - (cut - bar)
+    return geom.union([plate_and_hinge, rims])
 
 
 # -------------------------------------------------------------------- hardware
+SNAP_PIN_HALF_FLAT_FRACTION = 0.82  # the flats let the pin print lying down
+
+
 def snap_pin(grip_length_mm: float, d: Design = DESIGN) -> Manifold:
     """Pivot pin, modelled lying down as printed: axis along X, flats top and bottom."""
     radius = d.pivot_pin_diameter_mm / 2
     head_thickness, barb_length, barb_overhang = 2.0, 6.5, 0.55
-    half_flat = radius * 0.82
+    half_flat = radius * SNAP_PIN_HALF_FLAT_FRACTION
     # half-profile (axial x, radial r), revolved about the axis
     x0 = grip_length_mm + 0.5
     profile = [

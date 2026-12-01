@@ -81,8 +81,17 @@ def cross_section(shape) -> CrossSection:
     return CrossSection(contours)
 
 
+def _with_ends_at(unit_height_solid: Manifold, z_min: float, z_max: float) -> Manifold:
+    """Move the faces of a solid made between z = 0 and 1 to exactly z_min and z_max.
+
+    Translating a solid of height z_max - z_min to z_min can leave its top a rounding error off z_max, and solids stacked
+    on one another must meet exactly: a gap or overlap of 1e-15 mm leaves slivers that slicers report as mesh errors.
+    """
+    return unit_height_solid.warp_batch(lambda v: np.column_stack([v[:, :2], np.where(v[:, 2] > 0.5, z_max, z_min)]))
+
+
 def extrude(shape, z_min: float, z_max: float) -> Manifold:
-    return cross_section(shape).extrude(z_max - z_min).translate((0, 0, z_min))
+    return _with_ends_at(cross_section(shape).extrude(1.0), z_min, z_max)
 
 
 def extrude_chamfered(shape, z_min: float, z_max: float, chamfer: float, layer: float = 0.2) -> Manifold:
@@ -96,13 +105,30 @@ def extrude_chamfered(shape, z_min: float, z_max: float, chamfer: float, layer: 
     return Manifold.batch_boolean(solids, _ADD)
 
 
+def rounded_edges_cutter(edge_xy, z_min: float, z_max: float, radius: float, layer: float = 0.2) -> Manifold:
+    """What to cut from a plate extruded between z_min and z_max to round both its edges along a side, as layer-height steps.
+
+    The side runs along the polyline edge_xy. The edge on the bed (z_min) turns into a 45-degree chamfer where the round
+    would overhang more steeply, so it prints without support. The rounding fades out over one radius past each end.
+    """
+    edge = LineString(edge_xy)
+    tangent_height = radius * (1 - np.sqrt(0.5))  # where the round on the bed edge slopes at 45 degrees
+    slabs = []
+    for i in range(int(round(radius / layer))):
+        from_face = (i + 0.5) * layer
+        round_inset = radius - np.sqrt(radius**2 - (radius - from_face) ** 2)
+        bed_inset = 2 * tangent_height - from_face if from_face < tangent_height else round_inset
+        slabs.append(extrude(edge.buffer(round_inset, quad_segs=16), z_max - (i + 1) * layer, z_max - i * layer))
+        slabs.append(extrude(edge.buffer(bed_inset, quad_segs=16), z_min + i * layer, z_min + (i + 1) * layer))
+    return Manifold.batch_boolean(slabs, _ADD)
+
+
 def cylinder_z(centre_xy, radius: float, z_min: float, z_max: float) -> Manifold:
-    return Manifold.cylinder(z_max - z_min, radius, radius, CIRCLE_SEGMENTS).translate((centre_xy[0], centre_xy[1], z_min))
+    return _with_ends_at(Manifold.cylinder(1.0, radius, radius, CIRCLE_SEGMENTS).translate((centre_xy[0], centre_xy[1], 0)), z_min, z_max)
 
 
 def box(x_range, y_range, z_range) -> Manifold:
-    size = (x_range[1] - x_range[0], y_range[1] - y_range[0], z_range[1] - z_range[0])
-    return Manifold.cube(size).translate((x_range[0], y_range[0], z_range[0]))
+    return extrude(shapely.box(x_range[0], y_range[0], x_range[1], y_range[1]), *z_range)
 
 
 def union(solids) -> Manifold:

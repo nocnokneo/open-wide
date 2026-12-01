@@ -15,20 +15,21 @@ It is meant for the daily stretching that jaw-opening rehab (trismus) calls for.
 
 * **It moves the way a jaw moves.** The lower mouthpiece swings down and back along the jaw's own arc instead of straight down.
 * **It sits flat on your teeth.** The lower tray pivots freely and levels itself.
-* **You set the limit.** A thumbscrew stops the handles at the opening you choose, from 14 to 46 mm, read off a scale.
-* **Everything is printed.** Eight parts, no screws, no springs, no supports.
+* **You set the limit.** A thumbscrew stops the handles at the opening you choose, from 17 to 46 mm, read off a scale.
+* **Everything is printed.** Eight parts, no screws, no springs.
+* **You do not need a 3D printer.** A library, a makerspace or an online service can print it for you: see [No printer?](#no-printer)
 
 ![The stretcher closed, at 30 mm and fully open](images/sections_overview.png)
 
 ## Print
 
 [Download the STLs]({{ site.stl_zip_url }}){: data-goatcounter-click="download-stls"}.
-They are already turned the right way up, and none needs supports.
+They are already turned the right way up.
 
 | File | Copies | How it sits on the bed |
 | --- | --- | --- |
 | `base.stl` | 1 | On its side |
-| `lever.stl` | 1 | On its side, scale facing up. It is 241 mm long, so lay it along the bed |
+| `lever.stl` | 1 | On its side, scale facing up. It is 243 mm long, so lay it along the bed |
 | `upper_mouthpiece.stl` | 1 | Flat side down |
 | `lower_tray.stl` | 1 | Rims up |
 | `limit_screw.stl` | 1 | Standing on its knob. Add a brim |
@@ -41,9 +42,21 @@ They are already turned the right way up, and none needs supports.
 Settings:
 
 * PETG, 0.2 mm layers, 0.4 mm nozzle.
-* 5 walls and 5 top and bottom layers on every part. The walls carry the load.
-* 25 % gyroid infill, or more.
-* Roughly 150 g of filament.
+* 6 walls and 5 top and bottom layers on every part. The walls carry the load.
+* 40 % gyroid infill. More makes the device stiffer still.
+* Supports on, everywhere rather than on the build plate only.
+  The socket and the pivot pocket in the base come out much cleaner with them.
+* Roughly 200 g of filament.
+
+### No printer?
+
+You do not need one of your own.
+
+* Many public libraries and makerspaces have printers, and some will print for you.
+* Anyone with a Bambu Lab printer can print it straight from [MakerWorld](https://makerworld.com/en/models/3608272-open-wide-jaw-stretcher-for-trismus-rehab), with these settings already set up.
+* Online print services print from the STLs and post you the parts.
+  [Craftcloud](https://craftcloud3d.com/) compares prices across many of them.
+  Ask for PETG with the settings above, or solid parts if a service cannot set walls and infill.
 
 ## Assemble
 
@@ -84,7 +97,7 @@ Check it once: squeeze to the stop and measure between the two tooth surfaces at
 
 ## Use
 
-* You need about 13 mm of opening to get it in.
+* You need about 17 mm of opening to get it in.
 * Rest your upper teeth in the upper tray, let the lower tray settle on your lower teeth, and squeeze.
 * Your hand squeezes about 1.3 times as hard as your teeth are pushed.
 * Let go and the stretch is gone. Nothing in the mechanism can hold your mouth open.
@@ -120,7 +133,7 @@ The usual 95A TPU is firm; 85A is softer.
 
 Whichever you use:
 
-* Pads add twice their thickness to the real opening, and to the 13 mm you need to get the device in.
+* Pads add twice their thickness to the real opening, and to the 17 mm you need to get the device in.
 * Check both pads are seated before every use and replace a torn one.
   A loose piece in the mouth is a choking hazard.
 
@@ -139,6 +152,8 @@ Each fix below is one number in `design.py`; the [README](https://github.com/noc
 | --- | --- |
 | The lower tray will not hook on, or does not swing freely | Raise `hook_mouth_clearance_mm` or `hook_inner_radius_mm` by 0.1 |
 | The screw is too loose to hold its setting, or too stiff to turn | Lower or raise `nut_thread_radial_clearance_mm` by 0.05 to 0.1 |
+| A pin is too tight to push in, or the lever is stiff to turn on it | Raise `pin_hole_clearance_mm` by 0.05 |
+| The upper mouthpiece will not slide into its socket | Raise `tang_to_socket_roof_gap_mm` by 0.1 |
 | The trays do not suit your teeth | Change `arch` or `channel_width_mm` |
 | A pad pops out, or will not go under the lips | Raise or lower `pad_lip_overhang_mm` |
 
